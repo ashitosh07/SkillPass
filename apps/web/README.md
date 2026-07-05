@@ -32,3 +32,13 @@ pnpm dev                            # http://localhost:3005
 - Auth: JWT access token in memory + refresh token in `localStorage`, with transparent refresh-on-401 in `lib/api.ts`. (For production, move to httpOnly cookies.)
 - Search defaults to Pune coordinates (matching the seed data); a production build would use the browser geolocation API.
 - Data types live in `src/lib/types.ts` — the intended future home is a shared `packages/contracts` consumed by both API and web.
+- `GET /bookings` now returns a paginated `Page<BookingView>` envelope (`{ items, page, pageSize, total, totalPages }`), not a bare array — `useMyBookings` (`lib/hooks.ts`) and both list pages (`/bookings`, `/dashboard`) already read `data.items`.
+- `next.config.mjs` only sets `output: 'standalone'` when `DOCKER_BUILD=1` (set by `apps/web/Dockerfile`) — local `pnpm build`/`pnpm dev` stay on the default output, since standalone's file-tracing symlink step fails on Windows outside a container.
+
+## Production image
+
+```bash
+# from the repo root (build context must be the workspace root)
+docker build -f apps/web/Dockerfile -t skillpass-web --build-arg NEXT_PUBLIC_API_BASE=http://localhost:4000/api/v1 .
+docker run -p 3005:3005 skillpass-web
+```

@@ -32,8 +32,21 @@ pnpm start:dev                  # http://localhost:4000  (Swagger at /docs)
 
 ```bash
 pnpm test          # unit tests (no infra needed)
+pnpm lint          # eslint (flat config, typescript-eslint)
 pnpm build         # nest build → dist/main.js
 ```
+
+From the repo root, `pnpm turbo run typecheck lint test build` runs the same pipeline as CI (`.github/workflows/ci.yml`) across both apps.
+
+## Production image
+
+```bash
+# from the repo root (build context must be the workspace root)
+docker build -f apps/api/Dockerfile -t skillpass-api .
+docker run -p 4000:4000 --env-file apps/api/.env skillpass-api
+```
+
+Multi-stage, `node:22-alpine`. Migrations are a deliberate, explicit deploy step (`pnpm prisma:deploy`) — never auto-applied on container boot.
 
 ## Auth API (`/api/v1`)
 
@@ -69,7 +82,7 @@ pnpm build         # nest build → dist/main.js
 | POST | `/workers/me/skills` | bearer | Add a skill |
 | PUT | `/workers/me/availability` | bearer | Replace weekly availability |
 | POST | `/workers/me/portfolio` | bearer | Add a portfolio item (R2 key) |
-| GET | `/w/:slug` | public | Public digital business card (no PII) |
+| GET | `/w/:slug` | public | Public digital business card (no PII) — 404s (not 403) until the worker is `APPROVED` |
 
 ### Customers API (`/api/v1`)
 
@@ -88,15 +101,17 @@ pnpm build         # nest build → dist/main.js
 |--------|------|------|---------|
 | GET | `/search/workers?category=&lat=&lng=&radiusKm=&maxPrice=&availableNow=&language=&sort=` | public | Nearby workers (Haversine) with filters + pagination |
 
+Only workers with `onboardingStatus = APPROVED` are ever returned — a worker awaiting review or rejected is invisible here even if they have a public slug.
+
 ### Bookings API (`/api/v1`)
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
 | POST | `/bookings` | customer | Create a booking for a chosen worker → `MATCHED` |
-| GET | `/bookings?role=customer\|worker` | bearer | My bookings |
+| GET | `/bookings?role=customer\|worker&page=&pageSize=` | bearer | My bookings, paginated |
 | GET | `/bookings/:id` | participant | Booking detail + timeline |
 | POST | `/bookings/:id/{accept,reject,enroute,arrive,complete}` | worker | Lifecycle transitions |
-| POST | `/bookings/:id/start-otp/{request,verify}` | worker | OTP start handshake |
+| POST | `/bookings/:id/start-otp/{request,verify}` | worker | OTP start handshake — hashed, TTL'd, attempt-locked (same mechanism as login OTP) |
 | POST | `/bookings/:id/photos` | worker | Before/after photos |
 | POST | `/bookings/:id/approve` | customer | Approve completed job → `COMPLETED` |
 | POST | `/bookings/:id/cancel` | participant | Cancel |
@@ -114,7 +129,7 @@ Every lifecycle transition, payment capture, and review notifies the other party
 | POST | `/bookings/:id/payment/capture` | customer | Release after approval → invoice + wallet + payout, → `PAID` |
 | GET | `/bookings/:id/invoice` | participant | Invoice |
 | GET | `/workers/me/wallet` | worker | Wallet balance + ledger |
-| GET | `/workers/me/payouts` | worker | Payouts |
+| GET | `/workers/me/payouts?page=&pageSize=` | worker | Payouts, paginated |
 
 ### Reviews API (`/api/v1`)
 
@@ -146,10 +161,10 @@ Every notification fans out to `IN_APP` (always — that row *is* the in-app cen
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/admin/workers?status=SUBMITTED` | List workers by onboarding status |
-| POST | `/admin/workers/:id/approve` | Approve → worker becomes bookable, notified |
+| GET | `/admin/workers?status=SUBMITTED&page=&pageSize=` | List workers by onboarding status, paginated |
+| POST | `/admin/workers/:id/approve` | Approve → worker becomes bookable + publicly discoverable, notified |
 | POST | `/admin/workers/:id/reject` | Reject → worker notified |
-| GET | `/admin/disputes` | List open (`DISPUTED`) bookings |
+| GET | `/admin/disputes?page=&pageSize=` | List open (`DISPUTED`) bookings, paginated |
 | POST | `/admin/bookings/:id/resolve-dispute` | `{ resolution: COMPLETE_AND_PAY \| CANCEL_AND_REFUND, note? }` → `COMPLETED`/`CANCELLED`, both parties notified |
 | GET | `/admin/reviews?page=&pageSize=` | List all reviews for moderation |
 | POST | `/admin/reviews/:id/hide` | Unpublish a review (fraud/abuse) |
@@ -157,6 +172,13 @@ Every notification fans out to `IN_APP` (always — that row *is* the in-app cen
 | GET | `/admin/audit-logs?entityType=&entityId=` | Append-only log of every admin action |
 
 A dev admin is seeded automatically (`pnpm db:seed`): sign in via OTP with phone `+910000000000` to reach these routes locally. Every admin action (`worker.approved`, `worker.rejected`, `dispute.resolved`, `review.hidden`, `review.restored`) writes an `AuditLog` row.
+
+## Security
+
+- `helmet()` + a `CORS_ORIGIN` allow-list (defaults to the local web app's dev origin) — no longer `enableCors()` reflecting any origin.
+- Pino redacts `Authorization`/`Cookie`/`Set-Cookie` headers — never logged in plaintext.
+- Both OTP mechanisms (login and booking start-OTP) are hashed, TTL'd, and attempt-locked via the shared `AttemptLimitedCodeService` (`src/infra/redis/attempt-limited-code.service.ts`).
+- Search and public profiles only ever expose `APPROVED` workers — see the Search/Workers tables above.
 
 ## Layout (Clean Architecture per module)
 
@@ -175,9 +197,10 @@ src/
 
 ## Notes / next
 
-- Refresh tokens are stored as a **SHA-256 hex hash**; rotation revokes the old token (verified end-to-end).
+- Refresh tokens are stored as a **SHA-256 hex hash** (`src/common/crypto/hash.ts`); rotation revokes the old token (verified end-to-end).
 - OTP secrets + per-phone rate limits live in Redis (TTL), never in SQL.
 - Prisma `schema.prisma` grows per module toward `docs/02-database-design.md`; now covers auth, catalog, workers, customers, bookings, payments, reviews, trust, notifications, and admin/audit.
 - Notification/trust triggers are currently **direct service calls** from bookings/payments/reviews (not yet the outbox/event-bus pattern from ADR-007) — the production upgrade path once volume warrants it.
+- `customers`/`bookings`/`reviews`/`trust` read the `workerProfile` table directly from their own Prisma repositories instead of going through `WorkersModule`'s service — a known boundary leak, scheduled alongside a `packages/contracts` extraction, not yet done.
 - Swap `DevPushChannel`/`DevSmsChannel` for real FCM/BSP adapters, and `DevPaymentGateway` for Razorpay, behind their existing ports — no application-layer changes needed.
-- Still not built: real Razorpay/FCM adapters, CI/CD + deploy, `apps/mobile` (Flutter).
+- Still not built: real Razorpay/FCM adapters, `apps/mobile` (Flutter), an admin UI on the web app (the API is ready — see the Admin table above).
