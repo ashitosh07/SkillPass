@@ -49,7 +49,13 @@ export const BookingErrors = {
     new AppException(HttpStatus.BAD_REQUEST, {
       code: 'Booking.Otp.Invalid',
       title: 'Invalid start code',
-      detail: 'The start code is invalid.',
+      detail: 'The start code is invalid or has expired.',
+    }),
+  otpTooManyAttempts: () =>
+    new AppException(HttpStatus.TOO_MANY_REQUESTS, {
+      code: 'Booking.Otp.TooManyAttempts',
+      title: 'Too many attempts',
+      detail: 'Too many incorrect attempts. Ask the customer to request a new start code.',
     }),
   invalidPhotoState: () =>
     new AppException(HttpStatus.CONFLICT, {

@@ -74,10 +74,6 @@ export class PrismaBookingRepository implements IBookingRepository {
     });
   }
 
-  async setStartOtp(bookingId: string, hash: string): Promise<void> {
-    await this.prisma.booking.update({ where: { id: bookingId }, data: { startOtpHash: hash } });
-  }
-
   async addPhoto(
     bookingId: string,
     phase: JobPhase,

@@ -26,4 +26,11 @@ export default () => ({
     requestsPerWindow: parseInt(process.env.OTP_REQUESTS_PER_WINDOW ?? '3', 10),
     windowSeconds: parseInt(process.env.OTP_WINDOW_SECONDS ?? '600', 10),
   },
+  bookingOtp: {
+    // The in-person "job start" code — same hashed/TTL'd/attempt-locked mechanism
+    // as login OTP (via AttemptLimitedCodeService), tuned for a longer in-person window.
+    length: parseInt(process.env.BOOKING_OTP_LENGTH ?? '4', 10),
+    ttlSeconds: parseInt(process.env.BOOKING_OTP_TTL_SECONDS ?? '900', 10),
+    maxAttempts: parseInt(process.env.BOOKING_OTP_MAX_ATTEMPTS ?? '5', 10),
+  },
 });

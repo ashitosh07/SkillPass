@@ -1,9 +1,10 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
+import { AttemptLimitedCodeService } from './attempt-limited-code.service';
+import { REDIS } from './redis.token';
 
-/** DI token for the shared ioredis client. */
-export const REDIS = Symbol('REDIS');
+export { REDIS };
 
 @Global()
 @Module({
@@ -18,7 +19,8 @@ export const REDIS = Symbol('REDIS');
         return new Redis(url, { maxRetriesPerRequest: null });
       },
     },
+    AttemptLimitedCodeService,
   ],
-  exports: [REDIS],
+  exports: [REDIS, AttemptLimitedCodeService],
 })
 export class RedisModule {}

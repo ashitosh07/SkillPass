@@ -24,17 +24,35 @@ function makeDeps(overrides: Partial<Record<string, jest.Mock>> = {}) {
     workerOnboardingStatus: jest.fn().mockResolvedValue('APPROVED'),
     addressBelongsTo: jest.fn().mockResolvedValue(true),
     create: jest.fn().mockResolvedValue(makeBooking()),
+    findById: jest.fn().mockResolvedValue(makeBooking({ status: 'ARRIVED' })),
+    transition: jest.fn().mockResolvedValue(makeBooking({ status: 'STARTED' })),
     ...overrides,
   };
   const customers = { ensure: jest.fn().mockResolvedValue({ id: 'cust1' }) };
   const notifications = { notify: jest.fn().mockResolvedValue(undefined) };
-  return { repo, customers, notifications };
+  const startCodes = {
+    issue: jest.fn().mockResolvedValue('1234'),
+    verify: jest.fn().mockResolvedValue('ok'),
+    discard: jest.fn().mockResolvedValue(undefined),
+  };
+  const config = { get: jest.fn().mockReturnValue(undefined) }; // falls back to the service's own defaults
+  return { repo, customers, notifications, startCodes, config };
+}
+
+function makeService(deps: ReturnType<typeof makeDeps>) {
+  return new BookingService(
+    deps.repo as any,
+    deps.customers as any,
+    deps.notifications as any,
+    deps.startCodes as any,
+    deps.config as any,
+  );
 }
 
 describe('BookingService.create — worker approval gate', () => {
   it('creates the booking and notifies the worker when the worker is APPROVED', async () => {
-    const { repo, customers, notifications } = makeDeps();
-    const service = new BookingService(repo as any, customers as any, notifications as any);
+    const deps = makeDeps();
+    const service = makeService(deps);
 
     const result = await service.create('customerUser', {
       serviceId: 'svc1',
@@ -42,8 +60,8 @@ describe('BookingService.create — worker approval gate', () => {
       workerId: 'w1',
     });
 
-    expect(repo.create).toHaveBeenCalledTimes(1);
-    expect(notifications.notify).toHaveBeenCalledWith(
+    expect(deps.repo.create).toHaveBeenCalledTimes(1);
+    expect(deps.notifications.notify).toHaveBeenCalledWith(
       'workerUser',
       expect.any(String),
       expect.objectContaining({ bookingCode: 'SP-TEST01' }),
@@ -52,26 +70,80 @@ describe('BookingService.create — worker approval gate', () => {
   });
 
   it('rejects booking a worker that is still SUBMITTED (not yet approved)', async () => {
-    const { repo, customers, notifications } = makeDeps({
-      workerOnboardingStatus: jest.fn().mockResolvedValue('SUBMITTED'),
-    });
-    const service = new BookingService(repo as any, customers as any, notifications as any);
+    const deps = makeDeps({ workerOnboardingStatus: jest.fn().mockResolvedValue('SUBMITTED') });
+    const service = makeService(deps);
 
     await expect(
       service.create('customerUser', { serviceId: 'svc1', addressId: 'addr1', workerId: 'w1' }),
     ).rejects.toMatchObject({ status: 422 });
-    expect(repo.create).not.toHaveBeenCalled();
+    expect(deps.repo.create).not.toHaveBeenCalled();
   });
 
   it('rejects booking a worker that does not exist', async () => {
-    const { repo, customers, notifications } = makeDeps({
-      workerOnboardingStatus: jest.fn().mockResolvedValue(null),
-    });
-    const service = new BookingService(repo as any, customers as any, notifications as any);
+    const deps = makeDeps({ workerOnboardingStatus: jest.fn().mockResolvedValue(null) });
+    const service = makeService(deps);
 
     await expect(
       service.create('customerUser', { serviceId: 'svc1', addressId: 'addr1', workerId: 'ghost' }),
     ).rejects.toMatchObject({ status: 404 });
-    expect(repo.create).not.toHaveBeenCalled();
+    expect(deps.repo.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('BookingService start-OTP handshake — attempt-limited, TTL-backed', () => {
+  it('issues a code via the shared Redis code store, scoped to the booking', async () => {
+    const deps = makeDeps();
+    const service = makeService(deps);
+
+    await service.requestStartOtp('workerUser', 'b1');
+
+    expect(deps.startCodes.issue).toHaveBeenCalledWith('booking-otp:b1', expect.any(Number), expect.any(Number));
+  });
+
+  it('transitions ARRIVED -> STARTED when the code store confirms the code', async () => {
+    const deps = makeDeps();
+    const service = makeService(deps);
+
+    const result = await service.verifyStartOtp('workerUser', 'b1', '1234');
+
+    expect(deps.startCodes.verify).toHaveBeenCalledWith('booking-otp:b1', '1234', expect.any(Number));
+    expect(deps.repo.transition).toHaveBeenCalledWith('b1', 'ARRIVED', 'STARTED', 'WORKER', expect.any(String));
+    expect(result.status).toBe('STARTED');
+  });
+
+  it('rejects an incorrect code without transitioning', async () => {
+    const deps = makeDeps();
+    deps.startCodes.verify = jest.fn().mockResolvedValue('invalid_code');
+    const service = makeService(deps);
+
+    await expect(service.verifyStartOtp('workerUser', 'b1', '0000')).rejects.toMatchObject({ status: 400 });
+    expect(deps.repo.transition).not.toHaveBeenCalled();
+  });
+
+  it('locks out after too many incorrect attempts instead of transitioning', async () => {
+    const deps = makeDeps();
+    deps.startCodes.verify = jest.fn().mockResolvedValue('too_many_attempts');
+    const service = makeService(deps);
+
+    await expect(service.verifyStartOtp('workerUser', 'b1', '9999')).rejects.toMatchObject({ status: 429 });
+    expect(deps.repo.transition).not.toHaveBeenCalled();
+  });
+
+  it('rejects verification when no code was ever issued (expired or never requested)', async () => {
+    const deps = makeDeps();
+    deps.startCodes.verify = jest.fn().mockResolvedValue('not_found');
+    const service = makeService(deps);
+
+    await expect(service.verifyStartOtp('workerUser', 'b1', '1234')).rejects.toMatchObject({ status: 400 });
+    expect(deps.repo.transition).not.toHaveBeenCalled();
+  });
+
+  it('refuses to verify a start-OTP outside of ARRIVED status', async () => {
+    const deps = makeDeps();
+    deps.repo.findById = jest.fn().mockResolvedValue(makeBooking({ status: 'STARTED' }));
+    const service = makeService(deps);
+
+    await expect(service.verifyStartOtp('workerUser', 'b1', '1234')).rejects.toMatchObject({ status: 409 });
+    expect(deps.startCodes.verify).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ActorType, BookingStatus, JobPhase } from '@prisma/client';
-import { createHash, randomInt } from 'crypto';
+import { AttemptLimitedCodeService } from '../../../infra/redis/attempt-limited-code.service';
 import { CustomerService } from '../../customers/application/customer.service';
 import { NotificationService } from '../../notifications/application/notification.service';
 import { NotificationTemplates } from '../../notifications/application/templates';
@@ -34,6 +35,8 @@ export class BookingService {
     @Inject(BOOKING_REPOSITORY) private readonly repo: IBookingRepository,
     private readonly customers: CustomerService,
     private readonly notifications: NotificationService,
+    private readonly startCodes: AttemptLimitedCodeService,
+    private readonly config: ConfigService,
   ) {}
 
   // --- create & read -------------------------------------------------------
@@ -139,6 +142,9 @@ export class BookingService {
   }
 
   // --- OTP start handshake -------------------------------------------------
+  // Backed by the same hashed/TTL'd/attempt-locked Redis primitive as login OTP
+  // (AttemptLimitedCodeService) — a bare Postgres-column hash with no expiry or
+  // lockout was previously brute-forceable within the 9,000 possible 4-digit codes.
 
   async requestStartOtp(userId: string, id: string): Promise<{ requested: true }> {
     const booking = await this.load(id);
@@ -146,8 +152,11 @@ export class BookingService {
     if (booking.status !== BookingStatus.ARRIVED) {
       throw BookingErrors.invalidTransition(booking.status, BookingStatus.STARTED);
     }
-    const code = String(randomInt(1000, 10000)); // 4-digit
-    await this.repo.setStartOtp(id, this.hash(code));
+
+    const length = this.config.get<number>('bookingOtp.length') ?? 4;
+    const ttlSeconds = this.config.get<number>('bookingOtp.ttlSeconds') ?? 900;
+    const code = await this.startCodes.issue(this.startOtpKey(id), length, ttlSeconds);
+
     // Dev delivery — logged here for convenience AND recorded via the notification center.
     this.logger.log(`[DEV BOOKING OTP] booking ${booking.code}: start code ${code}`);
     await this.notifications.notify(booking.customer.userId, NotificationTemplates.StartOtpIssued, {
@@ -163,16 +172,18 @@ export class BookingService {
     if (booking.status !== BookingStatus.ARRIVED) {
       throw BookingErrors.invalidTransition(booking.status, BookingStatus.STARTED);
     }
-    if (!booking.startOtpHash || booking.startOtpHash !== this.hash(code)) {
-      throw BookingErrors.otpInvalid();
-    }
+
+    const maxAttempts = this.config.get<number>('bookingOtp.maxAttempts') ?? 5;
+    const result = await this.startCodes.verify(this.startOtpKey(id), code, maxAttempts);
+    if (result === 'too_many_attempts') throw BookingErrors.otpTooManyAttempts();
+    if (result !== 'ok') throw BookingErrors.otpInvalid();
+
     const updated = await this.repo.transition(
       id,
       booking.status,
       BookingStatus.STARTED,
       ActorType.WORKER,
       'Start OTP verified',
-      { startOtpHash: null },
     );
     return toBookingView(updated);
   }
@@ -350,7 +361,7 @@ export class BookingService {
     if (booking.customer.userId !== userId) throw BookingErrors.forbidden();
   }
 
-  private hash(code: string): string {
-    return createHash('sha256').update(code).digest('hex');
+  private startOtpKey(bookingId: string): string {
+    return `booking-otp:${bookingId}`;
   }
 }

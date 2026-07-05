@@ -444,7 +444,6 @@ model Booking {
   status         BookingStatus   @default(REQUESTED)
   isEmergency    Boolean         @default(false)
   scheduledFor   DateTime?
-  startOtpHash   String?
   notes          String?
   estimatedTotal Decimal?        @db.Decimal(18, 2)
   finalTotal     Decimal?        @db.Decimal(18, 2)

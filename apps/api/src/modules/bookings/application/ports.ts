@@ -39,7 +39,6 @@ export interface IBookingRepository {
     note: string | null,
     extra?: Prisma.BookingUpdateInput,
   ): Promise<BookingFull>;
-  setStartOtp(bookingId: string, hash: string): Promise<void>;
   addPhoto(
     bookingId: string,
     phase: JobPhase,
