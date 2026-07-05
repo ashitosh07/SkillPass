@@ -31,6 +31,7 @@
     "@nestjs/throttler": "^6.4.0",
     "@prisma/client": "^6.2.1",
     "google-auth-library": "^9.15.0",
+    "helmet": "^8.0.0",
     "ioredis": "^5.4.2",
     "nestjs-pino": "^4.3.0",
     "passport": "^0.7.0",

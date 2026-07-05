@@ -29,6 +29,17 @@ import { WorkersModule } from './modules/workers/workers.module';
       pinoHttp: {
         level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
         autoLogging: true,
+        // Never let bearer tokens, cookies, or set-cookie headers reach the log
+        // sink in plaintext — the default Pino request/response serializer logs
+        // headers verbatim otherwise.
+        redact: {
+          paths: [
+            'req.headers.authorization',
+            'req.headers.cookie',
+            'res.headers["set-cookie"]',
+          ],
+          censor: '[redacted]',
+        },
       },
     }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),

@@ -1,6 +1,12 @@
 export default () => ({
   port: parseInt(process.env.PORT ?? '3001', 10),
   nodeEnv: process.env.NODE_ENV ?? 'development',
+  // Comma-separated allow-list, e.g. "https://skillpass.in,https://admin.skillpass.in".
+  // Defaults to the local web app's dev origin so `pnpm dev` keeps working out of the box.
+  corsOrigins: (process.env.CORS_ORIGIN ?? 'http://localhost:3005')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET ?? 'dev-access-secret-change-me',
     accessTtl: parseInt(process.env.JWT_ACCESS_TTL ?? '900', 10),
