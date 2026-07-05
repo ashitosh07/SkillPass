@@ -1,0 +1,25 @@
+# deps
+node_modules/
+.pnpm-store/
+
+# build
+dist/
+.next/
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# prisma
+apps/api/prisma/*.db
+
+# env / secrets
+.env
+.env.*.local
+!.env.example
+
+# editors / os
+.vscode/*
+!.vscode/launch.json
+.idea/
+.DS_Store
+Thumbs.db

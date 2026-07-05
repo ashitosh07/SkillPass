@@ -1,0 +1,17 @@
+{
+  "name": "skillpass",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.18.2",
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "api": "pnpm -C apps/api"
+  },
+  "devDependencies": {
+    "turbo": "^2.3.3"
+  }
+}

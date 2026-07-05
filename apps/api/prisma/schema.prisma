@@ -1,0 +1,705 @@
+// SkillPass database schema.
+// This file grows module-by-module. Current slice: Identity & Access (auth module).
+// Full designed schema lives in docs/02-database-design.md.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+enum ExternalProvider {
+  GOOGLE
+  APPLE
+}
+
+enum OnboardingStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum KycKind {
+  AADHAAR
+  PAN
+  POLICE
+  GST
+  SKILL
+}
+
+enum KycStatus {
+  PENDING
+  VERIFIED
+  FAILED
+  EXPIRED
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+  DOCUMENT
+}
+
+enum BookingStatus {
+  REQUESTED
+  MATCHED
+  ACCEPTED
+  REJECTED
+  ENROUTE
+  ARRIVED
+  STARTED
+  IN_PROGRESS
+  AWAITING_APPROVAL
+  COMPLETED
+  PAID
+  REVIEWED
+  CANCELLED
+  NO_SHOW
+  DISPUTED
+}
+
+enum JobPhase {
+  BEFORE
+  AFTER
+}
+
+enum ActorType {
+  CUSTOMER
+  WORKER
+  SYSTEM
+  ADMIN
+}
+
+enum PaymentMethod {
+  UPI
+  CARD
+  NETBANKING
+  WALLET
+  CASH
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  REFUNDED
+  FAILED
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  SETTLED
+  FAILED
+}
+
+enum InvoiceLineKind {
+  LABOUR
+  MATERIAL
+  FEE
+  DISCOUNT
+  TAX
+}
+
+enum TrustBand {
+  NEW
+  BRONZE
+  SILVER
+  GOLD
+  PLATINUM
+}
+
+enum NotificationChannel {
+  PUSH
+  SMS
+  EMAIL
+  WHATSAPP
+  IN_APP
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  FAILED
+  READ
+}
+
+enum DisputeResolution {
+  COMPLETE_AND_PAY
+  CANCEL_AND_REFUND
+}
+
+model User {
+  id            String     @id @default(uuid()) @db.Uuid
+  phoneE164     String?    @unique
+  phoneVerified Boolean    @default(false)
+  email         String?    @unique
+  emailVerified Boolean    @default(false)
+  displayName   String?
+  status        UserStatus @default(ACTIVE)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  deletedAt     DateTime?
+
+  roles          UserRole[]
+  refreshTokens  RefreshToken[]
+  externalLogins ExternalLogin[]
+  consents       ConsentRecord[]
+  worker         WorkerProfile?
+  customer       CustomerProfile?
+  notifications  Notification[]
+  notificationPrefs NotificationPreference[]
+  auditLogs      AuditLog[]
+
+  @@index([status])
+  @@map("users")
+}
+
+model Role {
+  id    String     @id @default(uuid()) @db.Uuid
+  name  String     @unique
+  users UserRole[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  userId String @db.Uuid
+  roleId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id])
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?   @db.Uuid
+  deviceInfo   String?
+  createdAt    DateTime  @default(now())
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model ExternalLogin {
+  id          String           @id @default(uuid()) @db.Uuid
+  userId      String           @db.Uuid
+  provider    ExternalProvider
+  providerKey String
+  createdAt   DateTime         @default(now())
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerKey])
+  @@map("external_logins")
+}
+
+model ConsentRecord {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  purpose       String
+  granted       Boolean
+  policyVersion String
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("consent_records")
+}
+
+// ---------------------------------------------------------------------------
+// Catalog
+// ---------------------------------------------------------------------------
+model Category {
+  id       String    @id @default(uuid()) @db.Uuid
+  name     String
+  slug     String    @unique
+  iconKey  String?
+  isActive Boolean   @default(true)
+  skills   Skill[]
+  services Service[]
+
+  @@map("categories")
+}
+
+model Skill {
+  id           String        @id @default(uuid()) @db.Uuid
+  categoryId   String        @db.Uuid
+  name         String
+  category     Category      @relation(fields: [categoryId], references: [id])
+  workerSkills WorkerSkill[]
+
+  @@index([categoryId])
+  @@map("skills")
+}
+
+model Service {
+  id          String     @id @default(uuid()) @db.Uuid
+  categoryId  String     @db.Uuid
+  name        String
+  description String?
+  isActive    Boolean    @default(true)
+  category    Category   @relation(fields: [categoryId], references: [id])
+  rateCards   RateCard[]
+  bookings    Booking[]
+
+  @@index([categoryId])
+  @@map("services")
+}
+
+model RateCard {
+  id            String    @id @default(uuid()) @db.Uuid
+  serviceId     String    @db.Uuid
+  city          String
+  baseLabour    Decimal   @db.Decimal(18, 2)
+  visitationFee Decimal   @db.Decimal(18, 2) @default(0)
+  durationMin   Int       @default(60)
+  effectiveFrom DateTime  @default(now())
+  effectiveTo   DateTime?
+  service       Service   @relation(fields: [serviceId], references: [id])
+
+  @@index([serviceId, city])
+  @@map("rate_cards")
+}
+
+// ---------------------------------------------------------------------------
+// Worker
+// ---------------------------------------------------------------------------
+model WorkerProfile {
+  id               String           @id @default(uuid()) @db.Uuid
+  userId           String           @unique @db.Uuid
+  headline         String?
+  bio              String?
+  yearsExperience  Int?
+  hourlyRate       Decimal?         @db.Decimal(18, 2)
+  serviceRadiusKm  Int              @default(10)
+  baseLat          Float?
+  baseLng          Float?
+  languages        String[]
+  onboardingStatus OnboardingStatus @default(DRAFT)
+  isAvailable      Boolean          @default(false)
+  publicSlug       String?          @unique
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  deletedAt        DateTime?
+
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kyc          KycVerification[]
+  skills       WorkerSkill[]
+  portfolio    PortfolioItem[]
+  certificates Certificate[]
+  availability AvailabilitySlot[]
+  bookings       Booking[]
+  favouritedBy   FavouriteWorker[]
+  wallet         Wallet?
+  payouts        Payout[]
+  reviews        Review[]
+  trustSnapshots TrustScoreSnapshot[]
+  badges         WorkerBadge[]
+
+  @@index([onboardingStatus, isAvailable])
+  @@map("worker_profiles")
+}
+
+model KycVerification {
+  id          String        @id @default(uuid()) @db.Uuid
+  workerId    String        @db.Uuid
+  kind        KycKind
+  status      KycStatus     @default(PENDING)
+  maskedValue String?
+  providerRef String?
+  verifiedAt  DateTime?
+  expiresAt   DateTime?
+  createdAt   DateTime      @default(now())
+  worker      WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([workerId, kind])
+  @@map("kyc_verifications")
+}
+
+model WorkerSkill {
+  id         String        @id @default(uuid()) @db.Uuid
+  workerId   String        @db.Uuid
+  skillId    String        @db.Uuid
+  isVerified Boolean       @default(false)
+  worker     WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  skill      Skill         @relation(fields: [skillId], references: [id])
+
+  @@unique([workerId, skillId])
+  @@map("worker_skills")
+}
+
+model PortfolioItem {
+  id        String        @id @default(uuid()) @db.Uuid
+  workerId  String        @db.Uuid
+  mediaKey  String
+  mediaType MediaType     @default(IMAGE)
+  caption   String?
+  createdAt DateTime      @default(now())
+  worker    WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@index([workerId])
+  @@map("portfolio_items")
+}
+
+model Certificate {
+  id         String        @id @default(uuid()) @db.Uuid
+  workerId   String        @db.Uuid
+  title      String
+  issuer     String?
+  fileKey    String?
+  isVerified Boolean       @default(false)
+  issuedAt   DateTime?
+  worker     WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@index([workerId])
+  @@map("certificates")
+}
+
+model AvailabilitySlot {
+  id        String        @id @default(uuid()) @db.Uuid
+  workerId  String        @db.Uuid
+  dayOfWeek Int
+  startMin  Int
+  endMin    Int
+  worker    WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@index([workerId, dayOfWeek])
+  @@map("availability_slots")
+}
+
+// ---------------------------------------------------------------------------
+// Customer
+// ---------------------------------------------------------------------------
+model CustomerProfile {
+  id         String            @id @default(uuid()) @db.Uuid
+  userId     String            @unique @db.Uuid
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addresses  Address[]
+  favourites FavouriteWorker[]
+  bookings   Booking[]
+  reviews    Review[]
+
+  @@map("customer_profiles")
+}
+
+model Address {
+  id         String          @id @default(uuid()) @db.Uuid
+  customerId String          @db.Uuid
+  label      String
+  line1      String
+  line2      String?
+  city       String
+  pincode    String
+  lat        Float?
+  lng        Float?
+  isDefault  Boolean         @default(false)
+  createdAt  DateTime        @default(now())
+  customer   CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  bookings   Booking[]
+
+  @@index([customerId])
+  @@map("addresses")
+}
+
+model FavouriteWorker {
+  customerId String          @db.Uuid
+  workerId   String          @db.Uuid
+  createdAt  DateTime        @default(now())
+  customer   CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  worker     WorkerProfile   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@id([customerId, workerId])
+  @@map("favourite_workers")
+}
+
+// ---------------------------------------------------------------------------
+// Bookings
+// ---------------------------------------------------------------------------
+model Booking {
+  id             String          @id @default(uuid()) @db.Uuid
+  code           String          @unique
+  customerId     String          @db.Uuid
+  workerId       String?         @db.Uuid
+  serviceId      String          @db.Uuid
+  addressId      String          @db.Uuid
+  status         BookingStatus   @default(REQUESTED)
+  isEmergency    Boolean         @default(false)
+  scheduledFor   DateTime?
+  startOtpHash   String?
+  notes          String?
+  estimatedTotal Decimal?        @db.Decimal(18, 2)
+  finalTotal     Decimal?        @db.Decimal(18, 2)
+  cancelReason   String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  customer CustomerProfile @relation(fields: [customerId], references: [id])
+  worker   WorkerProfile?  @relation(fields: [workerId], references: [id])
+  service  Service         @relation(fields: [serviceId], references: [id])
+  address  Address         @relation(fields: [addressId], references: [id])
+  events   JobEvent[]
+  photos   JobPhoto[]
+  payment  Payment?
+  invoice  Invoice?
+  review   Review?
+
+  @@index([workerId, status])
+  @@index([customerId, createdAt])
+  @@map("bookings")
+}
+
+model JobEvent {
+  id         String         @id @default(uuid()) @db.Uuid
+  bookingId  String         @db.Uuid
+  fromStatus BookingStatus?
+  toStatus   BookingStatus
+  actorType  ActorType
+  note       String?
+  createdAt  DateTime       @default(now())
+  booking    Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@map("job_events")
+}
+
+model JobPhoto {
+  id        String   @id @default(uuid()) @db.Uuid
+  bookingId String   @db.Uuid
+  phase     JobPhase
+  mediaKey  String
+  geoLat    Float?
+  geoLng    Float?
+  createdAt DateTime @default(now())
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@map("job_photos")
+}
+
+// ---------------------------------------------------------------------------
+// Payments, wallet, invoices
+// ---------------------------------------------------------------------------
+model Payment {
+  id             String        @id @default(uuid()) @db.Uuid
+  bookingId      String        @unique @db.Uuid
+  amount         Decimal       @db.Decimal(18, 2)
+  method         PaymentMethod
+  status         PaymentStatus @default(CREATED)
+  gatewayRef     String?
+  idempotencyKey String?       @unique
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  booking        Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@map("payments")
+}
+
+model Invoice {
+  id          String        @id @default(uuid()) @db.Uuid
+  bookingId   String        @unique @db.Uuid
+  number      String        @unique
+  subtotal    Decimal       @db.Decimal(18, 2)
+  taxAmount   Decimal       @db.Decimal(18, 2) @default(0)
+  platformFee Decimal       @db.Decimal(18, 2) @default(0)
+  total       Decimal       @db.Decimal(18, 2)
+  pdfKey      String?
+  createdAt   DateTime      @default(now())
+  booking     Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  lines       InvoiceLine[]
+
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id          String          @id @default(uuid()) @db.Uuid
+  invoiceId   String          @db.Uuid
+  kind        InvoiceLineKind
+  description String
+  qty         Decimal         @db.Decimal(9, 2) @default(1)
+  unitPrice   Decimal         @db.Decimal(18, 2)
+  amount      Decimal         @db.Decimal(18, 2)
+  invoice     Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("invoice_lines")
+}
+
+model Wallet {
+  workerId  String              @id @db.Uuid
+  balance   Decimal             @db.Decimal(18, 2) @default(0)
+  updatedAt DateTime            @updatedAt
+  worker    WorkerProfile       @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  txns      WalletTransaction[]
+
+  @@map("wallets")
+}
+
+model WalletTransaction {
+  id        String   @id @default(uuid()) @db.Uuid
+  workerId  String   @db.Uuid
+  delta     Decimal  @db.Decimal(18, 2)
+  reason    String
+  refId     String?  @db.Uuid
+  createdAt DateTime @default(now())
+  wallet    Wallet   @relation(fields: [workerId], references: [workerId], onDelete: Cascade)
+
+  @@index([workerId, createdAt])
+  @@map("wallet_transactions")
+}
+
+model Payout {
+  id         String        @id @default(uuid()) @db.Uuid
+  workerId   String        @db.Uuid
+  bookingId  String?       @db.Uuid
+  amount     Decimal       @db.Decimal(18, 2)
+  status     PayoutStatus  @default(PENDING)
+  gatewayRef String?
+  settledAt  DateTime?
+  createdAt  DateTime      @default(now())
+  worker     WorkerProfile @relation(fields: [workerId], references: [id])
+
+  @@index([workerId, status])
+  @@map("payouts")
+}
+
+// ---------------------------------------------------------------------------
+// Reviews
+// ---------------------------------------------------------------------------
+model Review {
+  id          String          @id @default(uuid()) @db.Uuid
+  bookingId   String          @unique @db.Uuid
+  customerId  String          @db.Uuid
+  workerId    String          @db.Uuid
+  rating      Int
+  comment     String?
+  mediaKeys   String[]
+  isPublished Boolean         @default(true)
+  isModerated Boolean         @default(false)
+  createdAt   DateTime        @default(now())
+  booking     Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  customer    CustomerProfile @relation(fields: [customerId], references: [id])
+  worker      WorkerProfile   @relation(fields: [workerId], references: [id])
+
+  @@index([workerId, isPublished])
+  @@map("reviews")
+}
+
+// ---------------------------------------------------------------------------
+// Trust & reputation
+// ---------------------------------------------------------------------------
+model TrustScoreSnapshot {
+  id           String             @id @default(uuid()) @db.Uuid
+  workerId     String             @db.Uuid
+  score        Decimal            @db.Decimal(5, 2)
+  band         TrustBand
+  modelVersion String
+  triggerEvent String
+  isCurrent    Boolean            @default(true)
+  computedAt   DateTime           @default(now())
+  worker       WorkerProfile      @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  factors      TrustFactorValue[]
+
+  @@index([workerId, isCurrent])
+  @@map("trust_score_snapshots")
+}
+
+model TrustFactorValue {
+  id           String             @id @default(uuid()) @db.Uuid
+  snapshotId   String             @db.Uuid
+  factor       String
+  rawValue     Decimal            @db.Decimal(18, 4)
+  weight       Decimal            @db.Decimal(6, 4)
+  contribution Decimal            @db.Decimal(6, 2)
+  snapshot     TrustScoreSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+
+  @@index([snapshotId])
+  @@map("trust_factor_values")
+}
+
+model Badge {
+  id      String        @id @default(uuid()) @db.Uuid
+  code    String        @unique
+  name    String
+  workers WorkerBadge[]
+
+  @@map("badges")
+}
+
+model WorkerBadge {
+  workerId  String        @db.Uuid
+  badgeId   String        @db.Uuid
+  awardedAt DateTime      @default(now())
+  worker    WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  badge     Badge         @relation(fields: [badgeId], references: [id])
+
+  @@id([workerId, badgeId])
+  @@map("worker_badges")
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+model Notification {
+  id           String              @id @default(uuid()) @db.Uuid
+  userId       String              @db.Uuid
+  channel      NotificationChannel
+  templateCode String
+  payload      Json
+  status       NotificationStatus  @default(QUEUED)
+  providerRef  String?
+  sentAt       DateTime?
+  readAt       DateTime?
+  createdAt    DateTime            @default(now())
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  userId    String              @db.Uuid
+  channel   NotificationChannel
+  isEnabled Boolean             @default(true)
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, channel])
+  @@map("notification_preferences")
+}
+
+// ---------------------------------------------------------------------------
+// Admin / audit
+// ---------------------------------------------------------------------------
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String?
+  data       Json?
+  createdAt  DateTime @default(now())
+  actor      User?    @relation(fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
