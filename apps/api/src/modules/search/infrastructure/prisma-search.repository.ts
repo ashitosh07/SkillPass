@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { OnboardingStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../infra/prisma/prisma.service';
 import { ISearchRepository, SearchFilters, WorkerCandidate, searchInclude } from '../application/ports';
 
@@ -11,6 +11,9 @@ export class PrismaSearchRepository implements ISearchRepository {
 
   findCandidates(filters: SearchFilters): Promise<WorkerCandidate[]> {
     const where: Prisma.WorkerProfileWhereInput = {
+      // Only KYC-approved workers are discoverable — a worker awaiting review,
+      // or rejected, must not be searchable even though they have a public slug.
+      onboardingStatus: OnboardingStatus.APPROVED,
       publicSlug: { not: null },
       baseLat: { not: null },
       baseLng: { not: null },
