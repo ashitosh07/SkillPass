@@ -6,6 +6,7 @@
     "dev": "next dev -p 3005",
     "build": "next build",
     "start": "next start -p 3005",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -23,6 +24,9 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "eslint": "^9.18.0",
+    "eslint-config-next": "15.1.6",
+    "@eslint/eslintrc": "^3.2.0",
     "@types/node": "^22.10.5",
     "@types/react": "^19.0.7",
     "@types/react-dom": "^19.0.3",
