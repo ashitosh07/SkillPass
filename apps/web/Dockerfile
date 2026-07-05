@@ -16,6 +16,7 @@ COPY . .
 # known when the image is built, not just when the container starts.
 ARG NEXT_PUBLIC_API_BASE
 ENV NEXT_PUBLIC_API_BASE=$NEXT_PUBLIC_API_BASE
+ENV DOCKER_BUILD=1
 RUN pnpm --filter @skillpass/web build
 
 FROM base AS runtime

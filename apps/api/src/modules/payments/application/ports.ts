@@ -22,7 +22,7 @@ export interface IPaymentRepository {
   findInvoice(bookingId: string): Promise<InvoiceWithLines | null>;
   findWorkerIdByUserId(userId: string): Promise<string | null>;
   getWallet(workerId: string): Promise<WalletWithTxns | null>;
-  listPayouts(workerId: string): Promise<Payout[]>;
+  listPayouts(workerId: string, page: number, pageSize: number): Promise<{ items: Payout[]; total: number }>;
 }
 
 export const PAYMENT_GATEWAY = Symbol('PAYMENT_GATEWAY');

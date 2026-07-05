@@ -28,9 +28,9 @@ export const BOOKING_REPOSITORY = Symbol('BOOKING_REPOSITORY');
 export interface IBookingRepository {
   create(data: CreateBookingData, actorType: ActorType): Promise<BookingFull>;
   findById(id: string): Promise<BookingFull | null>;
-  listForCustomer(customerId: string): Promise<BookingFull[]>;
-  listForWorker(workerId: string): Promise<BookingFull[]>;
-  listByStatus(status: BookingStatus): Promise<BookingFull[]>;
+  listForCustomer(customerId: string, page: number, pageSize: number): Promise<{ items: BookingFull[]; total: number }>;
+  listForWorker(workerId: string, page: number, pageSize: number): Promise<{ items: BookingFull[]; total: number }>;
+  listByStatus(status: BookingStatus, page: number, pageSize: number): Promise<{ items: BookingFull[]; total: number }>;
   transition(
     bookingId: string,
     from: BookingStatus,

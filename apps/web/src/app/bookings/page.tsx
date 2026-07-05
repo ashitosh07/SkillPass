@@ -31,7 +31,7 @@ export default function BookingsPage() {
         </div>
       )}
 
-      {data && data.length === 0 && (
+      {data && data.items.length === 0 && (
         <div className="rounded-lg border border-border p-12 text-center text-muted-foreground">
           No bookings yet.{' '}
           <Link href="/" className="text-primary underline">
@@ -42,7 +42,7 @@ export default function BookingsPage() {
       )}
 
       <div className="space-y-3">
-        {data?.map((b) => (
+        {data?.items.map((b) => (
           <Link key={b.id} href={`/bookings/${b.id}?role=customer`} className="block">
             <Card className="p-4 transition-colors hover:border-primary/40">
               <div className="flex items-start justify-between gap-3">

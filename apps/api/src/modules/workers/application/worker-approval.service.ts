@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { OnboardingStatus } from '@prisma/client';
+import { Page, toPage } from '../../../common/pagination/page';
 import { WorkerErrors } from '../workers.errors';
 import { MyWorkerProfile, toMyProfile } from './contracts';
 import { IWorkerRepository, WORKER_REPOSITORY } from './ports';
@@ -15,8 +16,9 @@ export interface ApprovalOutcome {
 export class WorkerApprovalService {
   constructor(@Inject(WORKER_REPOSITORY) private readonly repo: IWorkerRepository) {}
 
-  async listByStatus(status: OnboardingStatus): Promise<MyWorkerProfile[]> {
-    return (await this.repo.listByOnboardingStatus(status)).map(toMyProfile);
+  async listByStatus(status: OnboardingStatus, page: number, pageSize: number): Promise<Page<MyWorkerProfile>> {
+    const { items, total } = await this.repo.listByOnboardingStatus(status, page, pageSize);
+    return toPage(items.map(toMyProfile), page, pageSize, total);
   }
 
   async approve(workerId: string): Promise<ApprovalOutcome> {

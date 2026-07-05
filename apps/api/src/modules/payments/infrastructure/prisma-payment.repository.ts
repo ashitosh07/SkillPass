@@ -91,7 +91,20 @@ export class PrismaPaymentRepository implements IPaymentRepository {
     });
   }
 
-  listPayouts(workerId: string): Promise<Payout[]> {
-    return this.prisma.payout.findMany({ where: { workerId }, orderBy: { createdAt: 'desc' } });
+  async listPayouts(
+    workerId: string,
+    page: number,
+    pageSize: number,
+  ): Promise<{ items: Payout[]; total: number }> {
+    const [items, total] = await Promise.all([
+      this.prisma.payout.findMany({
+        where: { workerId },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.payout.count({ where: { workerId } }),
+    ]);
+    return { items, total };
   }
 }

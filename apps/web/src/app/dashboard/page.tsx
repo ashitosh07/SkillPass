@@ -32,13 +32,13 @@ export default function DashboardPage() {
         {(loading || isLoading) &&
           Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-24" />)}
 
-        {data && data.length === 0 && (
+        {data && data.items.length === 0 && (
           <div className="rounded-lg border border-border p-12 text-center text-muted-foreground">
             No jobs assigned yet.
           </div>
         )}
 
-        {data?.map((b) => (
+        {data?.items.map((b) => (
           <Link key={b.id} href={`/bookings/${b.id}?role=worker`} className="block">
             <Card className="p-4 transition-colors hover:border-primary/40">
               <div className="flex items-start justify-between gap-3">

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { BookingStatus, Payout, PaymentMethod, PaymentStatus } from '@prisma/client';
+import { Page, toPage } from '../../../common/pagination/page';
 import { BookingService } from '../../bookings/application/booking.service';
 import { BookingFull } from '../../bookings/application/ports';
 import { NotificationService } from '../../notifications/application/notification.service';
@@ -101,9 +102,10 @@ export class PaymentService {
     return toWalletView(await this.repo.getWallet(workerId));
   }
 
-  async getPayouts(userId: string): Promise<Payout[]> {
+  async getPayouts(userId: string, page: number, pageSize: number): Promise<Page<Payout>> {
     const workerId = await this.requireWorkerId(userId);
-    return this.repo.listPayouts(workerId);
+    const { items, total } = await this.repo.listPayouts(workerId, page, pageSize);
+    return toPage(items, page, pageSize, total);
   }
 
   // --- helpers -------------------------------------------------------------

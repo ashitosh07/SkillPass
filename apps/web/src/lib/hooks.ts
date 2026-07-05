@@ -82,7 +82,7 @@ export function useReviews(workerId?: string) {
 export function useMyBookings(role: 'customer' | 'worker', enabled = true) {
   return useQuery({
     queryKey: ['bookings', role],
-    queryFn: () => api.get<BookingView[]>(`/bookings?role=${role}`),
+    queryFn: () => api.get<Page<BookingView>>(`/bookings?role=${role}&pageSize=50`),
     enabled,
   });
 }

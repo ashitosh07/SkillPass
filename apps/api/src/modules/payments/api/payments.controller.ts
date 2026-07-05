@@ -1,9 +1,9 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser } from '../../../common/decorators';
 import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe';
 import { PaymentService } from '../application/payment.service';
-import { PaymentIntentDto, PaymentIntentSchema } from './dto';
+import { PaymentIntentDto, PaymentIntentSchema, PayoutsQueryDto, PayoutsQuerySchema } from './dto';
 
 @ApiTags('payments')
 @ApiBearerAuth()
@@ -40,8 +40,8 @@ export class PaymentsController {
   }
 
   @Get('workers/me/payouts')
-  @ApiOperation({ summary: 'Worker: payouts' })
-  payouts(@CurrentUser() user: AuthUser) {
-    return this.payments.getPayouts(user.userId);
+  @ApiOperation({ summary: 'Worker: payouts, paginated' })
+  payouts(@CurrentUser() user: AuthUser, @Query(new ZodValidationPipe(PayoutsQuerySchema)) q: PayoutsQueryDto) {
+    return this.payments.getPayouts(user.userId, q.page, q.pageSize);
   }
 }

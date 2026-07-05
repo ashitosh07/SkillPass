@@ -55,7 +55,11 @@ export interface IWorkerRepository {
   ): Promise<{ id: string; mediaKey: string }>;
 
   // --- admin ---
-  listByOnboardingStatus(status: OnboardingStatus): Promise<WorkerFull[]>;
+  listByOnboardingStatus(
+    status: OnboardingStatus,
+    page: number,
+    pageSize: number,
+  ): Promise<{ items: WorkerFull[]; total: number }>;
   setOnboardingStatus(workerId: string, status: OnboardingStatus): Promise<WorkerFull | null>;
 }
 

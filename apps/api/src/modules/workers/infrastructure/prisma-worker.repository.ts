@@ -129,12 +129,22 @@ export class PrismaWorkerRepository implements IWorkerRepository {
     return { id: item.id, mediaKey: item.mediaKey };
   }
 
-  listByOnboardingStatus(status: OnboardingStatus): Promise<WorkerFull[]> {
-    return this.prisma.workerProfile.findMany({
-      where: { onboardingStatus: status },
-      include: workerInclude,
-      orderBy: { createdAt: 'asc' },
-    });
+  async listByOnboardingStatus(
+    status: OnboardingStatus,
+    page: number,
+    pageSize: number,
+  ): Promise<{ items: WorkerFull[]; total: number }> {
+    const [items, total] = await Promise.all([
+      this.prisma.workerProfile.findMany({
+        where: { onboardingStatus: status },
+        include: workerInclude,
+        orderBy: { createdAt: 'asc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.workerProfile.count({ where: { onboardingStatus: status } }),
+    ]);
+    return { items, total };
   }
 
   async setOnboardingStatus(workerId: string, status: OnboardingStatus): Promise<WorkerFull | null> {

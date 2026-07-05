@@ -34,9 +34,9 @@ export class AdminController {
   // --- worker approval -------------------------------------------------
 
   @Get('workers')
-  @ApiOperation({ summary: 'List workers by onboarding status (default: SUBMITTED)' })
+  @ApiOperation({ summary: 'List workers by onboarding status (default: SUBMITTED), paginated' })
   listWorkers(@Query(new ZodValidationPipe(WorkerStatusQuerySchema)) q: WorkerStatusQueryDto) {
-    return this.workers.listByStatus(q.status);
+    return this.workers.listByStatus(q.status, q.page, q.pageSize);
   }
 
   @Post('workers/:id/approve')
@@ -58,9 +58,9 @@ export class AdminController {
   // --- disputes ----------------------------------------------------------
 
   @Get('disputes')
-  @ApiOperation({ summary: 'List open (DISPUTED) bookings' })
-  listDisputes() {
-    return this.disputes.listOpen();
+  @ApiOperation({ summary: 'List open (DISPUTED) bookings, paginated' })
+  listDisputes(@Query(new ZodValidationPipe(PageQuerySchema)) q: PageQueryDto) {
+    return this.disputes.listOpen(q.page, q.pageSize);
   }
 
   @Post('bookings/:id/resolve-dispute')

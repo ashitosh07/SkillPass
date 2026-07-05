@@ -1,5 +1,6 @@
 import { JobPhase } from '@prisma/client';
 import { z } from 'zod';
+import { PaginationQuerySchema } from '../../../common/pagination/pagination.schema';
 
 export const CreateBookingSchema = z.object({
   serviceId: z.string().uuid(),
@@ -34,5 +35,7 @@ export type AddPhotoDto = z.infer<typeof AddPhotoSchema>;
 export const CompleteSchema = z.object({ finalTotal: z.number().nonnegative().optional() });
 export type CompleteDto = z.infer<typeof CompleteSchema>;
 
-export const ListBookingsQuerySchema = z.object({ role: z.enum(['customer', 'worker']).default('customer') });
+export const ListBookingsQuerySchema = PaginationQuerySchema.extend({
+  role: z.enum(['customer', 'worker']).default('customer'),
+});
 export type ListBookingsQueryDto = z.infer<typeof ListBookingsQuerySchema>;

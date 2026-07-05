@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ActorType, BookingStatus, JobPhase } from '@prisma/client';
+import { Page, toPage } from '../../../common/pagination/page';
 import { AttemptLimitedCodeService } from '../../../infra/redis/attempt-limited-code.service';
 import { CustomerService } from '../../customers/application/customer.service';
 import { NotificationService } from '../../notifications/application/notification.service';
@@ -83,14 +84,16 @@ export class BookingService {
     return toBookingView(booking);
   }
 
-  async listMine(userId: string, role: 'customer' | 'worker'): Promise<BookingView[]> {
+  async listMine(userId: string, role: 'customer' | 'worker', page: number, pageSize: number): Promise<Page<BookingView>> {
     if (role === 'worker') {
       const workerId = await this.repo.findWorkerIdByUserId(userId);
-      if (!workerId) return [];
-      return (await this.repo.listForWorker(workerId)).map(toBookingView);
+      if (!workerId) return toPage([], page, pageSize, 0);
+      const { items, total } = await this.repo.listForWorker(workerId, page, pageSize);
+      return toPage(items.map(toBookingView), page, pageSize, total);
     }
     const { id: customerId } = await this.customers.ensure(userId);
-    return (await this.repo.listForCustomer(customerId)).map(toBookingView);
+    const { items, total } = await this.repo.listForCustomer(customerId, page, pageSize);
+    return toPage(items.map(toBookingView), page, pageSize, total);
   }
 
   // --- worker actions ------------------------------------------------------
@@ -280,8 +283,9 @@ export class BookingService {
   }
 
   /** Admin-only: list bookings by status (e.g. all open disputes). */
-  async internalListByStatus(status: BookingStatus): Promise<BookingView[]> {
-    return (await this.repo.listByStatus(status)).map(toBookingView);
+  async internalListByStatus(status: BookingStatus, page: number, pageSize: number): Promise<Page<BookingView>> {
+    const { items, total } = await this.repo.listByStatus(status, page, pageSize);
+    return toPage(items.map(toBookingView), page, pageSize, total);
   }
 
   /** Admin-only: resolve a DISPUTED booking either in the worker's or the customer's favour. */

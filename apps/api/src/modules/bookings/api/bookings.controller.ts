@@ -36,9 +36,9 @@ export class BookingsController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'List my bookings (role=customer|worker)' })
+  @ApiOperation({ summary: 'List my bookings (role=customer|worker), paginated' })
   list(@CurrentUser() user: AuthUser, @Query(new ZodValidationPipe(ListBookingsQuerySchema)) q: ListBookingsQueryDto) {
-    return this.bookings.listMine(user.userId, q.role);
+    return this.bookings.listMine(user.userId, q.role, q.page, q.pageSize);
   }
 
   @Get(':id')

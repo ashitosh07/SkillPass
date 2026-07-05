@@ -1,7 +1,8 @@
 import { OnboardingStatus } from '@prisma/client';
 import { z } from 'zod';
+import { PaginationQuerySchema } from '../../../common/pagination/pagination.schema';
 
-export const WorkerStatusQuerySchema = z.object({
+export const WorkerStatusQuerySchema = PaginationQuerySchema.extend({
   status: z.nativeEnum(OnboardingStatus).default(OnboardingStatus.SUBMITTED),
 });
 export type WorkerStatusQueryDto = z.infer<typeof WorkerStatusQuerySchema>;
@@ -15,16 +16,11 @@ export const ResolveDisputeSchema = z.object({
 });
 export type ResolveDisputeDto = z.infer<typeof ResolveDisputeSchema>;
 
-export const PageQuerySchema = z.object({
-  page: z.coerce.number().int().positive().default(1),
-  pageSize: z.coerce.number().int().positive().max(100).default(20),
-});
+export const PageQuerySchema = PaginationQuerySchema;
 export type PageQueryDto = z.infer<typeof PageQuerySchema>;
 
-export const AuditLogQuerySchema = z.object({
+export const AuditLogQuerySchema = PaginationQuerySchema.extend({
   entityType: z.string().max(80).optional(),
   entityId: z.string().max(80).optional(),
-  page: z.coerce.number().int().positive().default(1),
-  pageSize: z.coerce.number().int().positive().max(100).default(20),
 });
 export type AuditLogQueryDto = z.infer<typeof AuditLogQuerySchema>;

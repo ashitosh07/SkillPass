@@ -463,6 +463,9 @@ model Booking {
 
   @@index([workerId, status])
   @@index([customerId, createdAt])
+  // Admin's dispute queue (and any other status-only browse) filters on status
+  // alone -- the composite [workerId,status] index can't serve that efficiently.
+  @@index([status])
   @@map("bookings")
 }
 

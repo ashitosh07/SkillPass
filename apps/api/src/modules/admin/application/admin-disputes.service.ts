@@ -12,8 +12,8 @@ export class AdminDisputesService {
     private readonly audit: AuditLogService,
   ) {}
 
-  listOpen() {
-    return this.bookings.internalListByStatus(BookingStatus.DISPUTED);
+  listOpen(page: number, pageSize: number) {
+    return this.bookings.internalListByStatus(BookingStatus.DISPUTED, page, pageSize);
   }
 
   async resolve(adminUserId: string, bookingId: string, resolution: DisputeResolution, note?: string) {

@@ -33,28 +33,58 @@ export class PrismaBookingRepository implements IBookingRepository {
     return this.prisma.booking.findUnique({ where: { id }, include: bookingInclude });
   }
 
-  listForCustomer(customerId: string): Promise<BookingFull[]> {
-    return this.prisma.booking.findMany({
-      where: { customerId },
-      include: bookingInclude,
-      orderBy: { createdAt: 'desc' },
-    });
+  async listForCustomer(
+    customerId: string,
+    page: number,
+    pageSize: number,
+  ): Promise<{ items: BookingFull[]; total: number }> {
+    const [items, total] = await Promise.all([
+      this.prisma.booking.findMany({
+        where: { customerId },
+        include: bookingInclude,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.booking.count({ where: { customerId } }),
+    ]);
+    return { items, total };
   }
 
-  listForWorker(workerId: string): Promise<BookingFull[]> {
-    return this.prisma.booking.findMany({
-      where: { workerId },
-      include: bookingInclude,
-      orderBy: { createdAt: 'desc' },
-    });
+  async listForWorker(
+    workerId: string,
+    page: number,
+    pageSize: number,
+  ): Promise<{ items: BookingFull[]; total: number }> {
+    const [items, total] = await Promise.all([
+      this.prisma.booking.findMany({
+        where: { workerId },
+        include: bookingInclude,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.booking.count({ where: { workerId } }),
+    ]);
+    return { items, total };
   }
 
-  listByStatus(status: BookingStatus): Promise<BookingFull[]> {
-    return this.prisma.booking.findMany({
-      where: { status },
-      include: bookingInclude,
-      orderBy: { createdAt: 'asc' },
-    });
+  async listByStatus(
+    status: BookingStatus,
+    page: number,
+    pageSize: number,
+  ): Promise<{ items: BookingFull[]; total: number }> {
+    const [items, total] = await Promise.all([
+      this.prisma.booking.findMany({
+        where: { status },
+        include: bookingInclude,
+        orderBy: { createdAt: 'asc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.booking.count({ where: { status } }),
+    ]);
+    return { items, total };
   }
 
   transition(

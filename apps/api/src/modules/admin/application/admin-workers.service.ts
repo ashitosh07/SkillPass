@@ -13,8 +13,8 @@ export class AdminWorkersService {
     private readonly audit: AuditLogService,
   ) {}
 
-  listByStatus(status: OnboardingStatus) {
-    return this.approvals.listByStatus(status);
+  listByStatus(status: OnboardingStatus, page: number, pageSize: number) {
+    return this.approvals.listByStatus(status, page, pageSize);
   }
 
   async approve(adminUserId: string, workerId: string) {
